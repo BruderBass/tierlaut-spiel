@@ -1,0 +1,937 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Karte · Wessen Tier ruft da?</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    /* Tailwind-Farb- und Typografie-Konfiguration passend zu den Tierkarten */
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+          },
+          colors: {
+            cream: '#FAF9F2',
+            sand: '#EFECE1',
+            petrol: '#2F6F73',
+            petrolDark: '#235558',
+            sage: '#DCE9E0',
+            sageText: '#284A38',
+            ink: '#1E2424',
+            muted: '#5A6565',
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Grundlegende barrierearme Gestaltung & ruhige Animationen */
+    body {
+      background-color: #FAF9F2;
+      color: #1E2424;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      -webkit-tap-highlight-color: rgba(47, 111, 115, 0.16);
+      overflow-x: hidden;
+    }
+
+    /* Großer, griffiger Lautstärkeregler */
+    input[type="range"].audio-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 14px;
+      border-radius: 9999px;
+      background: #E2DFD3;
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"].audio-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 32px;
+      height: 32px;
+      border-radius: 9999px;
+      background: #2F6F73;
+      border: 4px solid #FAF9F2;
+      box-shadow: 0 2px 8px rgba(30, 36, 36, 0.22);
+      cursor: pointer;
+      transition: transform 0.15s ease, background-color 0.15s ease;
+    }
+
+    input[type="range"].audio-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.06);
+      background: #235558;
+    }
+
+    input[type="range"].audio-slider::-moz-range-thumb {
+      width: 32px;
+      height: 32px;
+      border-radius: 9999px;
+      background: #2F6F73;
+      border: 4px solid #FAF9F2;
+      box-shadow: 0 2px 8px rgba(30, 36, 36, 0.22);
+      cursor: pointer;
+    }
+
+    /* Sanfte Puls-Welle bei aktiver Wiedergabe */
+    @keyframes gentlePulse {
+      0%, 100% { transform: scale(1); opacity: 0.9; }
+      50% { transform: scale(1.08); opacity: 0.45; }
+    }
+
+    .playing-ring {
+      animation: gentlePulse 1.8s ease-in-out infinite;
+    }
+
+    .btn-tactile {
+      transition: transform 0.12s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .btn-tactile:active {
+      transform: scale(0.98);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between bg-cream text-ink">
+
+  <!-- Hauptbereich: Großer, ruhiger Audio-Player für die Gruppe -->
+  <main class="w-full max-w-xl mx-auto px-4 pt-6 pb-8 flex-1 flex flex-col justify-center">
+    <section
+      aria-label="Tierlaut-Player"
+      class="bg-white/90 border border-sand rounded-3xl shadow-sm p-6 sm:p-8 flex flex-col items-center text-center"
+    >
+      <!-- Karten-Badge & spoilerfreie Statuszeile -->
+      <div class="w-full flex items-center justify-between gap-2 mb-5">
+        <span class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-sage text-sageText text-xs sm:text-sm font-semibold tracking-wide">
+          <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+            <path d="M11 5L6 9H2v6h4l5 4V5z"></path>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+          </svg>
+          Tierlaut-Rätsel
+        </span>
+        <span id="audioSourceBadge" class="text-xs font-medium text-muted bg-cream border border-sand px-3 py-1 rounded-full">
+          Klang bereit
+        </span>
+      </div>
+
+      <!-- Große Kartennummer (einziger sichtbarer Hinweis auf die Karte vor der Auflösung) -->
+      <div class="w-28 h-28 sm:w-32 sm:h-32 rounded-full bg-cream border-4 border-petrol/20 flex flex-col items-center justify-center mb-3 shadow-inner relative">
+        <span id="playingGlow" class="hidden absolute inset-0 rounded-full border-4 border-petrol/30 playing-ring pointer-events-none"></span>
+        <span class="text-xs uppercase tracking-widest font-semibold text-muted">Karte</span>
+        <span id="cardNumberDisplay" class="text-4xl sm:text-5xl font-extrabold text-petrol leading-none mt-0.5">01</span>
+      </div>
+
+      <h1 id="mainPromptHeading" class="text-xl sm:text-2xl font-bold text-ink mt-1 mb-1">
+        Welches Tier ruft da?
+      </h1>
+      <p id="statusHintText" class="text-sm sm:text-base text-muted max-w-md mb-6">
+        Tippe auf „Abspielen“, um den Tierlaut gemeinsam anzuhören.
+      </p>
+
+      <!-- Primäre Bedienbuttons: Abspielen / Pause & Nochmal abspielen -->
+      <div class="w-full grid grid-cols-1 sm:grid-cols-2 gap-3.5 mb-6">
+        <button
+          id="playPauseBtn"
+          type="button"
+          class="btn-tactile w-full min-h-[64px] px-5 py-4 rounded-2xl bg-petrol hover:bg-petrolDark text-white font-bold text-lg shadow-sm flex items-center justify-center gap-3 focus:outline-none focus:ring-4 focus:ring-petrol/30"
+          aria-label="Tierlaut abspielen"
+        >
+          <span id="playIconWrap" class="flex items-center justify-center">
+            <!-- Play-Icon -->
+            <svg id="iconPlay" class="w-7 h-7 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M8 5.5v13l11-6.5-11-6.5z"></path>
+            </svg>
+            <!-- Pause-Icon -->
+            <svg id="iconPause" class="w-7 h-7 fill-current hidden" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="6" y="5" width="4" height="14" rx="1"></rect>
+              <rect x="14" y="5" width="4" height="14" rx="1"></rect>
+            </svg>
+          </span>
+          <span id="playPauseLabel">Abspielen</span>
+        </button>
+
+        <button
+          id="replayBtn"
+          type="button"
+          class="btn-tactile w-full min-h-[64px] px-5 py-4 rounded-2xl bg-cream hover:bg-sand text-ink border-2 border-sand font-semibold text-lg flex items-center justify-center gap-3 focus:outline-none focus:ring-4 focus:ring-petrol/20"
+          aria-label="Tierlaut erneut von Beginn an abspielen"
+        >
+          <svg class="w-6 h-6 text-petrol shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+            <path d="M3 3v5h5"></path>
+          </svg>
+          <span>Nochmal</span>
+        </button>
+      </div>
+
+      <!-- Lautstärkeregler + Reizarmer „Sanft / Leiser“-Modus -->
+      <div class="w-full bg-cream/80 border border-sand rounded-2xl p-4 sm:p-5 mb-5 text-left">
+        <div class="flex items-center justify-between gap-3 mb-3">
+          <label for="volumeSlider" class="text-sm sm:text-base font-semibold text-ink flex items-center gap-2">
+            <svg class="w-5 h-5 text-petrol shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <path d="M11 5L6 9H2v6h4l5 4V5z"></path>
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+              <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+            </svg>
+            <span>Lautstärke: <span id="volumePercentLabel" class="text-petrol font-bold">80 %</span></span>
+          </label>
+
+          <button
+            id="gentleModeBtn"
+            type="button"
+            aria-pressed="false"
+            class="btn-tactile min-h-[44px] px-3.5 py-2 rounded-xl border text-xs sm:text-sm font-semibold bg-white text-ink border-sand hover:bg-sage/50 flex items-center gap-1.5 focus:outline-none focus:ring-3 focus:ring-petrol/25"
+          >
+            <svg class="w-4 h-4 text-petrol shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+            </svg>
+            <span id="gentleModeLabel">Sanft / Leiser: Aus</span>
+          </button>
+        </div>
+
+        <input
+          id="volumeSlider"
+          type="range"
+          min="0"
+          max="100"
+          value="80"
+          step="1"
+          class="audio-slider"
+          aria-label="Lautstärke einstellen"
+        />
+      </div>
+
+      <!-- Versteckter / separater Spielleitungs-Bereich („Auflösung / Info“) -->
+      <div class="w-full pt-2 border-t border-sand/80">
+        <button
+          id="revealToggleBtn"
+          type="button"
+          aria-expanded="false"
+          aria-controls="spielleitungPanel"
+          class="btn-tactile w-full min-h-[48px] px-4 py-2.5 rounded-xl bg-sand/60 hover:bg-sand text-muted hover:text-ink text-sm font-semibold flex items-center justify-center gap-2 focus:outline-none focus:ring-3 focus:ring-petrol/25"
+        >
+          <svg id="eyeIconClosed" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+            <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"></path>
+            <circle cx="12" cy="12" r="3"></circle>
+          </svg>
+          <svg id="eyeIconOpen" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+            <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"></path>
+            <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c6.5 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"></path>
+            <path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3.5 7 10 7a9.74 9.74 0 0 0 5.39-1.61"></path>
+            <line x1="2" x2="22" y1="2" y2="22"></line>
+          </svg>
+          <span id="revealToggleLabel">Auflösung anzeigen (Spielleitung)</span>
+        </button>
+
+        <!-- Eingeklappter Auflösungsbereich (erst nach Klick sichtbar) -->
+        <div
+          id="spielleitungPanel"
+          hidden
+          class="mt-4 bg-cream border border-petrol/25 rounded-2xl p-4 sm:p-5 text-left"
+        >
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <span class="text-xs font-bold uppercase tracking-wider text-petrol">
+              Spielleitung · Auflösung
+            </span>
+            <button
+              id="hideRevealBtn"
+              type="button"
+              class="text-xs font-semibold text-muted hover:text-ink underline underline-offset-2 py-1 px-2"
+            >
+              Wieder verbergen
+            </button>
+          </div>
+
+          <div id="revealedAnimalTitle" class="text-2xl font-extrabold text-ink mb-1">
+            —
+          </div>
+          <p id="revealedSoundNote" class="text-sm text-muted mb-3">
+            —
+          </p>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-3">
+            <div id="trait1Box" class="bg-white border border-sand rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold text-ink"></div>
+            <div id="trait2Box" class="bg-white border border-sand rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold text-ink"></div>
+            <div id="trait3Box" class="bg-white border border-sand rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold text-ink"></div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs font-medium text-muted pt-2 border-t border-sand">
+            <span id="revealedMeta"></span>
+            <span id="revealedAudioFile"></span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Unauffällige Test-/Spielleitungs-Leiste am unteren Rand für Tests ohne QR-Code -->
+  <footer class="w-full bg-sand/70 border-t border-sand px-4 py-3.5">
+    <div class="max-w-xl mx-auto">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+        <span class="text-xs font-semibold text-muted">
+          Test- &amp; Spielleitungs-Leiste (ohne QR-Code wechseln):
+        </span>
+        <span id="currentParamHint" class="text-[11px] font-mono text-muted bg-white/80 px-2 py-0.5 rounded border border-sand">
+          ?id=01
+        </span>
+      </div>
+
+      <div id="cardSelectorGrid" class="grid grid-cols-8 sm:grid-cols-16 gap-1.5" role="group" aria-label="Karte 01 bis 16 für Tests auswählen">
+        <!-- Buttons 01–16 werden per JavaScript erzeugt -->
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    /**
+     * Stammdaten aller 16 Tierkarten aus dem Spiel „Wessen Tier ruft da?“.
+     * Hinweis: Diese Daten bleiben im DOM verborgen, bis die Spielleitung
+     * explizit auf „Auflösung anzeigen“ klickt.
+     */
+    const ANIMAL_CARDS = {
+      "01": {
+        id: "01",
+        name: "Katze",
+        soundNote: "Freundliches Miauen / leises Schnurren",
+        traits: ["Mag Ruhe", "Mag Wärme", "Gemütlich"],
+        meta: "Tag · Haus · ca. 55 cm",
+        audioFile: "audio/01.mp3"
+      },
+      "02": {
+        id: "02",
+        name: "Hund",
+        soundNote: "Ruhiges, freundliches Bellen",
+        traits: ["Gesellig", "Gern draußen", "Treu"],
+        meta: "Tag · Haus · ca. 80 cm",
+        audioFile: "audio/02.mp3"
+      },
+      "03": {
+        id: "03",
+        name: "Eule",
+        soundNote: "Sanftes, tiefes Schuhu im Wald",
+        traits: ["Mag Ruhe", "Klug", "Aufmerksam"],
+        meta: "Nacht · Wald · ca. 40 cm",
+        audioFile: "audio/03.mp3"
+      },
+      "04": {
+        id: "04",
+        name: "Hahn",
+        soundNote: "Kräftiges Krähen am Morgen",
+        traits: ["Früh wach", "Lautstark", "Stolz"],
+        meta: "Tag · Haus · ca. 60 cm",
+        audioFile: "audio/04.mp3"
+      },
+      "05": {
+        id: "05",
+        name: "Delfin",
+        soundNote: "Verspielte Klick- und Pfiff-Laute",
+        traits: ["Gesellig", "Verspielt", "Aktiv"],
+        meta: "Tag · Wasser · ca. 280 cm",
+        audioFile: "audio/05.mp3"
+      },
+      "06": {
+        id: "06",
+        name: "Pferd",
+        soundNote: "Warmes Wiehern auf der Koppel",
+        traits: ["Gern draußen", "Aktiv", "Stark"],
+        meta: "Tag · Wiese · ca. 240 cm",
+        audioFile: "audio/06.mp3"
+      },
+      "07": {
+        id: "07",
+        name: "Kuh",
+        soundNote: "Tiefes, ruhiges Muhen auf der Weide",
+        traits: ["Gelassen", "Mag Essen", "Gemütlich"],
+        meta: "Tag · Wiese · ca. 210 cm",
+        audioFile: "audio/07.mp3"
+      },
+      "08": {
+        id: "08",
+        name: "Frosch",
+        soundNote: "Quaken am Teichufer",
+        traits: ["Mag Wasser", "Singt gern", "Neugierig"],
+        meta: "Nacht · Wasser · ca. 8 cm",
+        audioFile: "audio/08.mp3"
+      },
+      "09": {
+        id: "09",
+        name: "Schaf",
+        soundNote: "Freundliches Blöken auf der Wiese",
+        traits: ["Gesellig", "Freundlich", "Mag Wärme"],
+        meta: "Tag · Wiese · ca. 120 cm",
+        audioFile: "audio/09.mp3"
+      },
+      "10": {
+        id: "10",
+        name: "Wal",
+        soundNote: "Ruhiger, resonanter Walgesang unter Wasser",
+        traits: ["Mag Musik", "Mag Ruhe", "Reiselustig"],
+        meta: "Tag · Wasser · ca. 1.500 cm",
+        audioFile: "audio/10.mp3"
+      },
+      "11": {
+        id: "11",
+        name: "Specht",
+        soundNote: "Rhythmisches Klopfen am Baumstamm",
+        traits: ["Packt an", "Aktiv", "Ausdauernd"],
+        meta: "Tag · Wald · ca. 23 cm",
+        audioFile: "audio/11.mp3"
+      },
+      "12": {
+        id: "12",
+        name: "Grille",
+        soundNote: "Feines, gleichmäßiges Zirpen am Abend",
+        traits: ["Mag Wärme", "Mag Musik", "Abends wach"],
+        meta: "Nacht · Wiese · ca. 2 cm",
+        audioFile: "audio/12.mp3"
+      },
+      "13": {
+        id: "13",
+        name: "Ente",
+        soundNote: "Lebhaftes Schnattern am Wasser",
+        traits: ["Quatscht gern", "Gesellig", "Humorvoll"],
+        meta: "Tag · Wasser · ca. 50 cm",
+        audioFile: "audio/13.mp3"
+      },
+      "14": {
+        id: "14",
+        name: "Taube",
+        soundNote: "Sanftes Gurren in der Stadt",
+        traits: ["Beobachtet gern", "Mag die Stadt", "Friedlich"],
+        meta: "Tag · Haus · ca. 33 cm",
+        audioFile: "audio/14.mp3"
+      },
+      "15": {
+        id: "15",
+        name: "Wolf",
+        soundNote: "Langgezogenes, ruhiges Heulen im Wald",
+        traits: ["Eigenständig", "Mag Natur", "Teamgeist"],
+        meta: "Nacht · Wald · ca. 135 cm",
+        audioFile: "audio/15.mp3"
+      },
+      "16": {
+        id: "16",
+        name: "Elefant",
+        soundNote: "Tiefes Grollen und kurzes Trompeten",
+        traits: ["Stark", "Hilfsbereit", "Klug"],
+        meta: "Tag · Wiese · ca. 600 cm",
+        audioFile: "audio/16.mp3"
+      }
+    };
+
+    const CARD_IDS = Object.keys(ANIMAL_CARDS);
+
+    // Anwendungszustand
+    const state = {
+      cardId: "01",
+      isPlaying: false,
+      volume: 0.8,          // 0.0 bis 1.0
+      gentleMode: false,    // dämpft Ausgabe für reizarme Runden
+      revealed: false,
+      usingFileAudio: false,
+      synthTimers: []
+    };
+
+    // DOM-Referenzen
+    const cardNumberDisplay = document.getElementById("cardNumberDisplay");
+    const mainPromptHeading = document.getElementById("mainPromptHeading");
+    const statusHintText = document.getElementById("statusHintText");
+    const audioSourceBadge = document.getElementById("audioSourceBadge");
+    const playingGlow = document.getElementById("playingGlow");
+
+    const playPauseBtn = document.getElementById("playPauseBtn");
+    const iconPlay = document.getElementById("iconPlay");
+    const iconPause = document.getElementById("iconPause");
+    const playPauseLabel = document.getElementById("playPauseLabel");
+    const replayBtn = document.getElementById("replayBtn");
+
+    const volumeSlider = document.getElementById("volumeSlider");
+    const volumePercentLabel = document.getElementById("volumePercentLabel");
+    const gentleModeBtn = document.getElementById("gentleModeBtn");
+    const gentleModeLabel = document.getElementById("gentleModeLabel");
+
+    const revealToggleBtn = document.getElementById("revealToggleBtn");
+    const revealToggleLabel = document.getElementById("revealToggleLabel");
+    const eyeIconClosed = document.getElementById("eyeIconClosed");
+    const eyeIconOpen = document.getElementById("eyeIconOpen");
+    const spielleitungPanel = document.getElementById("spielleitungPanel");
+    const hideRevealBtn = document.getElementById("hideRevealBtn");
+
+    const revealedAnimalTitle = document.getElementById("revealedAnimalTitle");
+    const revealedSoundNote = document.getElementById("revealedSoundNote");
+    const trait1Box = document.getElementById("trait1Box");
+    const trait2Box = document.getElementById("trait2Box");
+    const trait3Box = document.getElementById("trait3Box");
+    const revealedMeta = document.getElementById("revealedMeta");
+    const revealedAudioFile = document.getElementById("revealedAudioFile");
+
+    const cardSelectorGrid = document.getElementById("cardSelectorGrid");
+    const currentParamHint = document.getElementById("currentParamHint");
+
+    // HTML5 Audio-Element für echte MP3-Dateien (audio/01.mp3 .. audio/16.mp3)
+    const audioEl = new Audio();
+    audioEl.preload = "none";
+
+    // Web Audio API Kontext für eingebaute Tierlaut-Synthese als Fallback
+    let audioCtx = null;
+
+    function ensureAudioContext() {
+      if (!audioCtx) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (AudioContextClass) {
+          audioCtx = new AudioContextClass();
+        }
+      }
+      if (audioCtx && audioCtx.state === "suspended") {
+        audioCtx.resume().catch(() => {});
+      }
+      return audioCtx;
+    }
+
+    /**
+     * Berechnet die effektive Ausgangslautstärke unter Berücksichtigung
+     * des Lautstärkereglers und des optionalen „Sanft / Leiser“-Modus.
+     */
+    function getEffectiveGain() {
+      const gentleFactor = state.gentleMode ? 0.32 : 1.0;
+      return Math.max(0, Math.min(1, state.volume * gentleFactor));
+    }
+
+    function applyVolumeToAudio() {
+      const eff = getEffectiveGain();
+      audioEl.volume = eff;
+      volumePercentLabel.textContent = `${Math.round(state.volume * 100)} %`;
+    }
+
+    function clearSynthTimers() {
+      state.synthTimers.forEach(id => clearTimeout(id));
+      state.synthTimers = [];
+    }
+
+    function scheduleSynthTimer(fn, delayMs) {
+      const id = setTimeout(fn, delayMs);
+      state.synthTimers.push(id);
+      return id;
+    }
+
+    /**
+     * Erzeugt einen einzelnen modulierten Tonimpuls über Web Audio.
+     */
+    function playTonePulse(ctx, startOffsetSec, durationSec, startFreq, endFreq, type = "sine", peakGain = 0.25) {
+      const effective = getEffectiveGain();
+      if (effective <= 0.001) return;
+
+      const now = ctx.currentTime + startOffsetSec;
+      const osc = ctx.createOscillator();
+      const gainNode = ctx.createGain();
+
+      osc.type = type;
+      osc.frequency.setValueAtTime(startFreq, now);
+      if (endFreq !== startFreq) {
+        osc.frequency.exponentialRampToValueAtTime(Math.max(30, endFreq), now + durationSec);
+      }
+
+      const safePeak = Math.min(0.45, peakGain * effective);
+      gainNode.gain.setValueAtTime(0.0001, now);
+      gainNode.gain.linearRampToValueAtTime(safePeak, now + Math.min(0.04, durationSec * 0.2));
+      gainNode.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
+
+      osc.connect(gainNode);
+      gainNode.connect(ctx.destination);
+
+      osc.start(now);
+      osc.stop(now + durationSec + 0.02);
+    }
+
+    /**
+     * Tierartspezifische Web-Audio-Synthese für alle 16 Karten (01 bis 16),
+     * damit das Spiel sofort ohne externe Dateien testbar ist.
+     */
+    function playSynthesizedAnimalSound(cardId, onComplete) {
+      clearSynthTimers();
+      const ctx = ensureAudioContext();
+      if (!ctx) {
+        setStatusHint("Audio wird auf diesem Gerät nicht unterstützt.", true);
+        setPlayingState(false);
+        return;
+      }
+
+      let totalMs = 1500;
+
+      switch (cardId) {
+        case "01": // Katze: freundliches Miauen (auf- und leicht absteigend)
+          playTonePulse(ctx, 0.05, 0.22, 420, 690, "triangle", 0.24);
+          playTonePulse(ctx, 0.25, 0.36, 690, 480, "triangle", 0.22);
+          totalMs = 820;
+          break;
+        case "02": // Hund: ruhiges zweifaches Bellen
+          playTonePulse(ctx, 0.05, 0.16, 210, 125, "sawtooth", 0.24);
+          playTonePulse(ctx, 0.32, 0.17, 225, 130, "sawtooth", 0.24);
+          totalMs = 750;
+          break;
+        case "03": // Eule: tiefes Schuhu
+          playTonePulse(ctx, 0.05, 0.34, 340, 310, "sine", 0.28);
+          playTonePulse(ctx, 0.50, 0.52, 330, 255, "sine", 0.30);
+          totalMs = 1250;
+          break;
+        case "04": // Hahn: munteres Krähen-Motiv
+          playTonePulse(ctx, 0.05, 0.18, 460, 560, "triangle", 0.24);
+          playTonePulse(ctx, 0.25, 0.18, 520, 620, "triangle", 0.24);
+          playTonePulse(ctx, 0.45, 0.45, 660, 440, "sawtooth", 0.22);
+          totalMs = 1150;
+          break;
+        case "05": // Delfin: verspielte Klick- & Pfiff-Laute
+          [0.05, 0.14, 0.23, 0.32, 0.41].forEach((t, idx) => {
+            playTonePulse(ctx, t, 0.06, 950 + idx * 140, 1350 + idx * 160, "sine", 0.20);
+          });
+          playTonePulse(ctx, 0.54, 0.28, 1200, 1750, "sine", 0.22);
+          totalMs = 1050;
+          break;
+        case "06": // Pferd: warmes Wiehern
+          playTonePulse(ctx, 0.05, 0.25, 360, 540, "sawtooth", 0.20);
+          playTonePulse(ctx, 0.28, 0.48, 520, 310, "triangle", 0.24);
+          totalMs = 1000;
+          break;
+        case "07": // Kuh: tiefes, ruhiges Muhen
+          playTonePulse(ctx, 0.06, 0.85, 165, 142, "sawtooth", 0.24);
+          totalMs = 1150;
+          break;
+        case "08": // Frosch: zweifaches Quaken
+          playTonePulse(ctx, 0.06, 0.18, 150, 240, "square", 0.16);
+          playTonePulse(ctx, 0.34, 0.22, 145, 255, "square", 0.16);
+          totalMs = 800;
+          break;
+        case "09": // Schaf: freundliches Blöken
+          playTonePulse(ctx, 0.06, 0.62, 290, 250, "sawtooth", 0.20);
+          totalMs = 900;
+          break;
+        case "10": // Wal: tiefer, langer Walgesang
+          playTonePulse(ctx, 0.06, 0.90, 190, 275, "sine", 0.28);
+          playTonePulse(ctx, 0.85, 0.85, 275, 165, "sine", 0.26);
+          totalMs = 1950;
+          break;
+        case "11": // Specht: schnelles Klopfen
+          [0.05, 0.13, 0.21, 0.29, 0.37, 0.45, 0.53].forEach((t) => {
+            playTonePulse(ctx, t, 0.045, 780, 420, "triangle", 0.25);
+          });
+          totalMs = 850;
+          break;
+        case "12": // Grille: feines Zirpen in Serien
+          [0.05, 0.16, 0.27, 0.52, 0.63, 0.74].forEach((t) => {
+            playTonePulse(ctx, t, 0.075, 4200, 4350, "sine", 0.14);
+          });
+          totalMs = 1050;
+          break;
+        case "13": // Ente: lebhaftes Schnattern
+          [0.05, 0.20, 0.35, 0.50].forEach((t, idx) => {
+            playTonePulse(ctx, t, 0.11, 310 + (idx % 2) * 35, 220, "sawtooth", 0.20);
+          });
+          totalMs = 880;
+          break;
+        case "14": // Taube: sanftes Gurren
+          playTonePulse(ctx, 0.06, 0.28, 320, 295, "sine", 0.22);
+          playTonePulse(ctx, 0.40, 0.42, 310, 240, "sine", 0.22);
+          totalMs = 1050;
+          break;
+        case "15": // Wolf: langgezogenes Heulen
+          playTonePulse(ctx, 0.08, 0.35, 330, 560, "triangle", 0.24);
+          playTonePulse(ctx, 0.42, 0.65, 560, 390, "triangle", 0.24);
+          totalMs = 1300;
+          break;
+        case "16": // Elefant: tiefes Grollen & Trompeten
+          playTonePulse(ctx, 0.06, 0.42, 130, 95, "sawtooth", 0.24);
+          playTonePulse(ctx, 0.46, 0.36, 520, 790, "triangle", 0.24);
+          totalMs = 1080;
+          break;
+        default:
+          playTonePulse(ctx, 0.06, 0.45, 440, 440, "sine", 0.22);
+          totalMs = 700;
+          break;
+      }
+
+      scheduleSynthTimer(() => {
+        if (typeof onComplete === "function") {
+          onComplete();
+        }
+      }, totalMs);
+    }
+
+    function setPlayingState(playing) {
+      state.isPlaying = playing;
+      if (playing) {
+        iconPlay.classList.add("hidden");
+        iconPause.classList.remove("hidden");
+        playPauseLabel.textContent = "Pause";
+        playPauseBtn.setAttribute("aria-label", "Tierlaut pausieren");
+        playingGlow.classList.remove("hidden");
+      } else {
+        iconPlay.classList.remove("hidden");
+        iconPause.classList.add("hidden");
+        playPauseLabel.textContent = "Abspielen";
+        playPauseBtn.setAttribute("aria-label", "Tierlaut abspielen");
+        playingGlow.classList.add("hidden");
+      }
+    }
+
+    function setStatusHint(text, isWarning = false) {
+      statusHintText.textContent = text;
+      statusHintText.className = isWarning
+        ? "text-sm sm:text-base text-amber-800 font-medium max-w-md mb-6"
+        : "text-sm sm:text-base text-muted max-w-md mb-6";
+    }
+
+    function stopAllAudio(resetPosition = true) {
+      clearSynthTimers();
+      try {
+        audioEl.pause();
+        if (resetPosition && audioEl.readyState > 0) {
+          audioEl.currentTime = 0;
+        }
+      } catch (_) {}
+      setPlayingState(false);
+    }
+
+    /**
+     * Prüft, ob eine echte MP3-Datei unter audio/XX.mp3 vorhanden ist;
+     * falls nicht, wird automatisch der Web-Audio-Fallback verwendet.
+     */
+    async function probeAudioFile(cardId) {
+      const url = `audio/${cardId}.mp3`;
+      try {
+        const res = await fetch(url, { method: "HEAD", cache: "no-store" });
+        if (res.ok) {
+          const ct = (res.headers.get("content-type") || "").toLowerCase();
+          // Verhindert, dass HTML-404-Seiten als Audio interpretiert werden
+          if (!ct.includes("text/html")) {
+            return url;
+          }
+        }
+      } catch (_) {}
+      return null;
+    }
+
+    async function startPlayback(restartFromBeginning = false) {
+      const card = ANIMAL_CARDS[state.cardId];
+      if (!card) return;
+
+      applyVolumeToAudio();
+
+      // Falls bereits eine MP3-Quelle aktiv ist und pausiert wurde
+      if (!restartFromBeginning && state.usingFileAudio && audioEl.src && audioEl.paused && audioEl.currentTime > 0 && !audioEl.ended) {
+        try {
+          await audioEl.play();
+          setPlayingState(true);
+          setStatusHint("Tierlaut läuft … gut zuhören!");
+          return;
+        } catch (_) {}
+      }
+
+      stopAllAudio(true);
+      setPlayingState(true);
+      setStatusHint("Tierlaut läuft … gut zuhören!");
+
+      const fileUrl = await probeAudioFile(state.cardId);
+      if (fileUrl) {
+        state.usingFileAudio = true;
+        audioSourceBadge.textContent = `MP3 · audio/${state.cardId}.mp3`;
+        audioEl.src = fileUrl;
+        audioEl.currentTime = 0;
+        try {
+          await audioEl.play();
+          return;
+        } catch (_) {
+          // Fallback auf Synthesizer, falls Datei-Wiedergabe blockiert wird
+        }
+      }
+
+      state.usingFileAudio = false;
+      audioSourceBadge.textContent = "Eingebauter Klang";
+      playSynthesizedAnimalSound(state.cardId, () => {
+        setPlayingState(false);
+        setStatusHint("Fertig gehört! Tippe auf „Nochmal“ oder „Abspielen“.");
+      });
+    }
+
+    audioEl.addEventListener("ended", () => {
+      setPlayingState(false);
+      setStatusHint("Fertig gehört! Tippe auf „Nochmal“ oder „Abspielen“.");
+    });
+
+    audioEl.addEventListener("error", () => {
+      if (state.isPlaying) {
+        state.usingFileAudio = false;
+        audioSourceBadge.textContent = "Eingebauter Klang";
+        playSynthesizedAnimalSound(state.cardId, () => {
+          setPlayingState(false);
+          setStatusHint("Fertig gehört! Tippe auf „Nochmal“ oder „Abspielen“.");
+        });
+      }
+    });
+
+    /**
+     * Aktualisiert den eingeklappten Auflösungsbereich für die Spielleitung,
+     * ohne ihn automatisch zu öffnen.
+     */
+    function syncRevealPanelContent() {
+      const card = ANIMAL_CARDS[state.cardId];
+      if (!card) return;
+
+      revealedAnimalTitle.textContent = `${card.id} · ${card.name}`;
+      revealedSoundNote.textContent = `Geräusch-Hinweis: ${card.soundNote}`;
+      trait1Box.textContent = card.traits[0] || "";
+      trait2Box.textContent = card.traits[1] || "";
+      trait3Box.textContent = card.traits[2] || "";
+      revealedMeta.textContent = card.meta;
+      revealedAudioFile.textContent = `Geplante Datei: ${card.audioFile}`;
+    }
+
+    function setRevealed(open) {
+      state.revealed = Boolean(open);
+      spielleitungPanel.hidden = !state.revealed;
+      revealToggleBtn.setAttribute("aria-expanded", String(state.revealed));
+
+      if (state.revealed) {
+        revealToggleLabel.textContent = "Auflösung verbergen (Spielleitung)";
+        eyeIconClosed.classList.add("hidden");
+        eyeIconOpen.classList.remove("hidden");
+        syncRevealPanelContent();
+      } else {
+        revealToggleLabel.textContent = "Auflösung anzeigen (Spielleitung)";
+        eyeIconClosed.classList.remove("hidden");
+        eyeIconOpen.classList.add("hidden");
+      }
+    }
+
+    function updateSelectorButtons() {
+      const buttons = cardSelectorGrid.querySelectorAll("button[data-card-id]");
+      buttons.forEach(btn => {
+        const isCurrent = btn.getAttribute("data-card-id") === state.cardId;
+        if (isCurrent) {
+          btn.className = "py-2 rounded-lg text-xs font-bold bg-petrol text-white shadow-xs focus:outline-none focus:ring-2 focus:ring-petrol";
+          btn.setAttribute("aria-current", "true");
+        } else {
+          btn.className = "py-2 rounded-lg text-xs font-semibold bg-white hover:bg-sage/60 text-ink border border-sand focus:outline-none focus:ring-2 focus:ring-petrol/40";
+          btn.removeAttribute("aria-current");
+        }
+      });
+    }
+
+    /**
+     * Wechselt die aktive Karte (01–16) komplett spoilerfrei.
+     * Eine geöffnete Auflösung wird beim Kartenwechsel automatisch geschlossen,
+     * damit niemand aus Versehen den nächsten Tiernamen sieht.
+     */
+    function selectCard(newId, updateUrl = false) {
+      const normalized = ANIMAL_CARDS[newId] ? newId : "01";
+      stopAllAudio(true);
+      state.cardId = normalized;
+      state.usingFileAudio = false;
+
+      cardNumberDisplay.textContent = normalized;
+      document.title = `Karte ${normalized} · Wessen Tier ruft da?`;
+      audioSourceBadge.textContent = "Klang bereit";
+      setStatusHint("Tippe auf „Abspielen“, um den Tierlaut gemeinsam anzuhören.");
+      setRevealed(false);
+      syncRevealPanelContent();
+      updateSelectorButtons();
+
+      const queryString = `?id=${normalized}`;
+      currentParamHint.textContent = queryString;
+
+      if (updateUrl && window.history && typeof window.history.replaceState === "function") {
+        try {
+          const nextUrl = `${window.location.pathname}${queryString}${window.location.hash || ""}`;
+          window.history.replaceState(null, "", nextUrl);
+        } catch (_) {}
+      }
+    }
+
+    function parseIdFromUrl() {
+      try {
+        const params = new URLSearchParams(window.location.search || "");
+        const raw = (params.get("id") || "").trim();
+        if (!raw) return "01";
+        const num = parseInt(raw, 10);
+        if (Number.isInteger(num) && num >= 1 && num <= 16) {
+          return String(num).padStart(2, "0");
+        }
+      } catch (_) {}
+      return "01";
+    }
+
+    function buildTestSelectorBar() {
+      cardSelectorGrid.innerHTML = "";
+      CARD_IDS.forEach(id => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = id;
+        btn.setAttribute("data-card-id", id);
+        btn.setAttribute("aria-label", `Testweise zu Karte ${id} wechseln`);
+        btn.addEventListener("click", () => {
+          selectCard(id, true);
+        });
+        cardSelectorGrid.appendChild(btn);
+      });
+    }
+
+    // Event-Listener registrieren
+    playPauseBtn.addEventListener("click", () => {
+      if (state.isPlaying) {
+        if (state.usingFileAudio && !audioEl.paused) {
+          audioEl.pause();
+          setPlayingState(false);
+          setStatusHint("Pausiert. Tippe auf „Abspielen“ zum Fortsetzen.");
+        } else {
+          stopAllAudio(true);
+          setStatusHint("Gestoppt. Tippe auf „Abspielen“ für einen neuen Durchlauf.");
+        }
+      } else {
+        startPlayback(false);
+      }
+    });
+
+    replayBtn.addEventListener("click", () => {
+      startPlayback(true);
+    });
+
+    volumeSlider.addEventListener("input", (e) => {
+      const val = Number(e.target.value);
+      state.volume = Math.max(0, Math.min(1, val / 100));
+      applyVolumeToAudio();
+    });
+
+    gentleModeBtn.addEventListener("click", () => {
+      state.gentleMode = !state.gentleMode;
+      gentleModeBtn.setAttribute("aria-pressed", String(state.gentleMode));
+      if (state.gentleMode) {
+        gentleModeLabel.textContent = "Sanft / Leiser: An";
+        gentleModeBtn.className = "btn-tactile min-h-[44px] px-3.5 py-2 rounded-xl border text-xs sm:text-sm font-semibold bg-sage text-sageText border-petrol/40 flex items-center gap-1.5 focus:outline-none focus:ring-3 focus:ring-petrol/25";
+      } else {
+        gentleModeLabel.textContent = "Sanft / Leiser: Aus";
+        gentleModeBtn.className = "btn-tactile min-h-[44px] px-3.5 py-2 rounded-xl border text-xs sm:text-sm font-semibold bg-white text-ink border-sand hover:bg-sage/50 flex items-center gap-1.5 focus:outline-none focus:ring-3 focus:ring-petrol/25";
+      }
+      applyVolumeToAudio();
+    });
+
+    revealToggleBtn.addEventListener("click", () => {
+      setRevealed(!state.revealed);
+    });
+
+    hideRevealBtn.addEventListener("click", () => {
+      setRevealed(false);
+    });
+
+    // Initialisierung
+    buildTestSelectorBar();
+    applyVolumeToAudio();
+    selectCard(parseIdFromUrl(), false);
+  </script>
+</body>
+</html>
